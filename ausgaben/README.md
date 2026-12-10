@@ -37,15 +37,18 @@ Optional: Notiz eintragen oder über den «Heute»-Knopf ein anderes Datum wähl
 
 ## Aufs Handy bringen
 
-Die App besteht nur aus statischen Dateien (kein Build-Schritt) und muss über **HTTPS** erreichbar sein,
-z.B. über GitHub Pages:
+Die App besteht nur aus statischen Dateien (kein Build-Schritt) und wird über **GitHub Pages** ausgeliefert:
 
-1. Im Repository unter *Settings → Pages* als Source «GitHub Actions» wählen.
-2. Den Workflow `.github/workflows/ausgaben-pages.yml` laufen lassen (*Actions → Ausgaben-App auf GitHub Pages → Run workflow*)
-   oder die Änderungen auf `main` mergen.
-3. Die angezeigte Adresse auf dem Handy öffnen und zum Startbildschirm hinzufügen:
+1. Im Repository unter *Settings → Pages* bei «Source» **Deploy from a branch** wählen,
+   Branch `claude/relaxed-ritchie-f165wj`, Ordner `/ (root)` → **Save**.
+2. Nach 1–2 Minuten ist die App erreichbar unter **https://mschilliger.github.io/bookinghelper/ausgaben/**
+   (die Datei `.nojekyll` im Hauptordner sorgt dafür, dass GitHub die Dateien unverändert ausliefert).
+3. Die Adresse auf dem Handy öffnen und zum Startbildschirm hinzufügen:
    - **iPhone (Safari):** Teilen-Symbol → «Zum Home-Bildschirm»
    - **Android (Chrome):** Menü ⋮ → «App installieren»
+
+Jeder Push auf diesen Branch aktualisiert die App automatisch (GitHub braucht dafür bis zu 10 Minuten).
+Wird der Code später in einen anderen Branch übernommen, unter *Settings → Pages* den Branch umstellen.
 
 Wichtig auf dem iPhone: die App über das Symbol auf dem Home-Bildschirm nutzen. Safari löscht Daten von
 Webseiten, die man nur im Browser besucht, nach einigen Wochen ohne Nutzung.
