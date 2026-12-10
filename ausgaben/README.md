@@ -9,6 +9,12 @@ Optional: Notiz eintragen oder über den «Heute»-Knopf ein anderes Datum wähl
 
 ## Ansichten
 
+<p>
+  <img src="screenshots/erfassen.png" width="240" alt="Erfassen">
+  <img src="screenshots/monat.png" width="240" alt="Monat">
+  <img src="screenshots/budget.png" width="240" alt="Budget">
+</p>
+
 | Tab | Inhalt |
 |---|---|
 | **Erfassen** | Startbildschirm mit Ziffernblock und Kategorie-Kacheln; jede Kachel zeigt, wie viel Budget diesen Monat noch übrig ist. |
