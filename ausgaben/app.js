@@ -70,6 +70,7 @@
   function defaultState() {
     return {
       version: 1,
+      dataId: uid() + uid(),
       currency: 'CHF',
       categories: DEFAULT_CATEGORIES.map(([emoji, name, budget]) => ({ id: uid(), emoji, name, budget: budget * 100, archived: false })),
       expenses: [],
@@ -80,6 +81,7 @@
     if (!data || !Array.isArray(data.categories) || !Array.isArray(data.expenses)) return null;
     return {
       version: 1,
+      dataId: typeof data.dataId === 'string' && data.dataId ? data.dataId : uid() + uid(),
       currency: typeof data.currency === 'string' && data.currency.trim() ? data.currency.trim().slice(0, 3).toUpperCase() : 'CHF',
       categories: data.categories
         .filter((c) => c && c.id && typeof c.name === 'string')
@@ -114,12 +116,13 @@
     return defaultState();
   }
 
-  function save() {
+  function save({ fromSheet = false } = {}) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       toast('Speichern fehlgeschlagen – Speicher voll?');
     }
+    if (!fromSheet) markDirty();
   }
 
   // Browser bitten, die Daten nicht automatisch zu löschen.
@@ -188,7 +191,8 @@
     const ym = monthOf(addDate);
     const spent = spentByCategory(ym);
     const total = [...spent.values()].reduce((a, b) => a + b, 0);
-    $('#add-month-info').innerHTML = `${esc(monthLabel(ym, false))}: <strong>${esc(fmt(total))}</strong>`;
+    $('#add-month-info').innerHTML = `${esc(monthLabel(ym, false))}: <strong>${esc(fmt(total))}</strong>`
+      + (syncNeedsAttention() ? ' <button class="sync-warn" data-goto="settings">⚠ Sicherung</button>' : '');
 
     const chip = $('#add-date');
     chip.value = addDate;
@@ -252,6 +256,10 @@
     renderAdd();
   });
 
+  $('#add-month-info').addEventListener('click', (ev) => {
+    if (ev.target.closest('[data-goto]')) { show('settings'); $('#sync-card').scrollIntoView(); }
+  });
+
   $('#add-note').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ev.target.blur(); });
 
   // Kategorie antippen = speichern
@@ -291,6 +299,7 @@
       addDate = today();
       $('#add-date').dataset.userSet = '';
       render();
+      if (sync.pending) scheduleSync(800);
     }
   });
 
@@ -464,6 +473,7 @@
     $('#currency').value = state.currency;
     const n = state.expenses.length;
     $('#data-stats').textContent = `${n} ${n === 1 ? 'Ausgabe' : 'Ausgaben'} gespeichert.`;
+    renderSyncSettings();
   }
 
   $('#cat-settings').addEventListener('change', (ev) => {
@@ -609,6 +619,264 @@
     }
   });
 
+
+  // ---------- Google Sheets: automatischer Abgleich (Spiegel) ----------
+  const SYNC_KEY = 'ausgaben.sync';
+  const SCRIPT_FILE = 'google-sheets-sync.gs';
+  const SCRIPT_PLACEHOLDER = 'HIER-SCHLUESSEL-EINFUEGEN';
+  let sync = loadSync();
+  let syncing = false;
+  let syncTimer = null;
+  let changeSeq = 0;
+  let scriptCode = null;
+
+  function loadSync() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem(SYNC_KEY) || '{}') || {}; } catch { s = {}; }
+    return {
+      url: s.url || '',
+      key: s.key || '',
+      pending: !!s.pending,
+      pendingSince: s.pendingSince || null,
+      lastOk: s.lastOk || null,
+      lastError: s.lastError || null,
+      conflict: s.conflict || null,
+    };
+  }
+  function saveSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch { /* egal */ } }
+  const syncConfigured = () => !!(sync.url && sync.key);
+
+  function newKey() {
+    const bytes = new Uint8Array(18);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  }
+  if (!sync.key) { sync.key = newKey(); saveSync(); }
+
+  function syncNeedsAttention() {
+    if (!syncConfigured()) return false;
+    if (sync.conflict) return true;
+    return sync.pending && sync.pendingSince && Date.now() - sync.pendingSince > 24 * 3600 * 1000;
+  }
+
+  function markDirty() {
+    changeSeq++;
+    if (!syncConfigured()) return;
+    if (!sync.pending) { sync.pending = true; sync.pendingSince = Date.now(); }
+    saveSync();
+    scheduleSync(1500);
+  }
+
+  function scheduleSync(delay) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => runSync(), delay);
+  }
+
+  async function callScript(payload) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 30000);
+    try {
+      // Bewusst ohne Content-Type-Header (text/plain), damit Google Apps Script die Anfrage annimmt.
+      const res = await fetch(sync.url, {
+        method: 'POST',
+        body: JSON.stringify({ ...payload, key: sync.key }),
+        redirect: 'follow',
+        signal: ctrl.signal,
+      });
+      const text = await res.text();
+      try { return JSON.parse(text); } catch { return { ok: false, error: 'noscript' }; }
+    } catch (e) {
+      return { ok: false, error: navigator.onLine === false ? 'offline' : 'network' };
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  function syncErrorText(err, msg) {
+    return {
+      offline: 'Kein Internet. Wird automatisch nachgeholt.',
+      network: 'Script nicht erreichbar. Internet prüfen und ob die Web-App für «Jeder» freigegeben ist.',
+      noscript: 'Unerwartete Antwort. Ist die Adresse die «Web-App-URL» (endet auf /exec)?',
+      key: 'Schlüssel passt nicht. Script-Code neu kopieren und im Apps Script ersetzen.',
+      nokey: 'Im Script fehlt der Schlüssel. Script-Code aus der App kopieren und einfügen.',
+      format: 'Daten wurden vom Script abgelehnt.',
+      script: `Fehler im Script: ${msg || 'unbekannt'}`,
+    }[err] || `Fehler: ${err || 'unbekannt'}`;
+  }
+
+  async function runSync({ force = false, manual = false } = {}) {
+    clearTimeout(syncTimer);
+    if (!syncConfigured() || syncing) return;
+    if (sync.conflict && !force) { if (manual) openConflict(); renderSyncSettings(); return; }
+    if (!manual && !sync.pending) return;
+    syncing = true;
+    const seq = changeSeq;
+    renderSyncSettings();
+    const res = await callScript({ action: 'save', data: state, force });
+    syncing = false;
+    if (res.ok) {
+      if (seq === changeSeq) { sync.pending = false; sync.pendingSince = null; }
+      sync.lastOk = Date.now();
+      sync.lastError = null;
+      sync.conflict = null;
+      if (manual) toast(`${res.count} Ausgaben im Google Sheet gesichert`);
+    } else if (res.error === 'conflict') {
+      sync.conflict = { sheetCount: res.sheetCount, savedAt: res.savedAt };
+      sync.lastError = null;
+      openConflict();
+    } else {
+      sync.lastError = res.error === 'script' ? syncErrorText('script', res.message) : syncErrorText(res.error);
+      if (!sync.pending) { sync.pending = true; sync.pendingSince = Date.now(); }
+      if (manual) toast(sync.lastError);
+    }
+    saveSync();
+    renderSyncSettings();
+    if (currentView === 'add') renderAdd();
+    if (res.ok && sync.pending) scheduleSync(500); // während des Sendens wurde etwas geändert
+  }
+
+  function fmtWhen(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const time = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' }).format(d);
+    const day = isoDate(d);
+    return `${day === today() ? 'heute' : dayLabel(day)}, ${time}`;
+  }
+
+  function renderSyncSettings() {
+    if (currentView !== 'settings') return;
+    const urlIn = $('#sync-url');
+    if (document.activeElement !== urlIn) urlIn.value = sync.url;
+    $('#sync-key').textContent = sync.key;
+    $('#sync-connected').hidden = !syncConfigured();
+    $('#sync-setup').open = !syncConfigured();
+    let html;
+    if (!sync.url) html = 'Nicht eingerichtet.';
+    else if (syncing) html = 'Wird gesichert …';
+    else if (sync.conflict) html = '<span class="over">⚠ Entscheidung nötig: Das Sheet enthält andere Daten.</span> <button class="linkbtn" id="sync-resolve">Ansehen</button>';
+    else if (sync.lastError) html = `<span class="warn">${esc(sync.lastError)}</span>${sync.lastOk ? `<br>Zuletzt erfolgreich: ${esc(fmtWhen(sync.lastOk))}` : ''}`;
+    else if (sync.pending) html = 'Änderungen werden gleich gesichert …';
+    else if (sync.lastOk) html = `<span class="ok">✓ Gesichert</span> · ${esc(fmtWhen(sync.lastOk))}`;
+    else html = 'Verbunden.';
+    $('#sync-status').innerHTML = html;
+    const r = $('#sync-resolve');
+    if (r) r.onclick = openConflict;
+    if (scriptCode === null) {
+      scriptCode = '';
+      fetch(SCRIPT_FILE).then((x) => x.text()).then((t) => { scriptCode = t; }).catch(() => { scriptCode = null; });
+    }
+  }
+
+  // Script-Code (mit eingesetztem Schlüssel) kopieren oder teilen
+  async function getScriptCode() {
+    if (!scriptCode) scriptCode = await (await fetch(SCRIPT_FILE)).text();
+    return scriptCode.replace(SCRIPT_PLACEHOLDER, sync.key);
+  }
+  $('#sync-copy').addEventListener('click', async () => {
+    try {
+      const ok = await copyText(await getScriptCode());
+      toast(ok ? 'Script-Code kopiert (inkl. Schlüssel)' : 'Kopieren nicht möglich – nutze «Teilen»');
+    } catch { toast('Script-Code konnte nicht geladen werden'); }
+  });
+  $('#sync-share').addEventListener('click', async () => {
+    try {
+      const code = await getScriptCode();
+      if (navigator.share) {
+        try { await navigator.share({ title: 'Ausgaben – Google-Apps-Script', text: code }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      await shareOrDownload(new Blob([code], { type: 'text/plain' }), 'ausgaben-google-script.txt');
+    } catch { toast('Script-Code konnte nicht geladen werden'); }
+  });
+  $('#sync-newkey').addEventListener('click', () => {
+    if (syncConfigured() && !confirm('Neuen Schlüssel erzeugen? Danach musst du den Script-Code neu kopieren, im Apps Script ersetzen und eine neue Version bereitstellen.')) return;
+    sync.key = newKey();
+    saveSync();
+    renderSyncSettings();
+    toast('Neuer Schlüssel erzeugt');
+  });
+
+  $('#sync-connect').addEventListener('click', async () => {
+    const url = $('#sync-url').value.trim();
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) {
+      toast('Bitte die Web-App-URL einfügen (https://script.google.com/macros/s/…/exec)');
+      return;
+    }
+    if (/\/dev(\?|$)/.test(url)) { toast('Das ist die Test-URL (/dev). Bitte die Web-App-URL mit /exec verwenden.'); return; }
+    sync.url = url;
+    sync.lastError = null;
+    saveSync();
+    $('#sync-status').textContent = 'Verbindung wird geprüft …';
+    const res = await callScript({ action: 'ping' });
+    if (!res.ok) {
+      sync.lastError = syncErrorText(res.error, res.message);
+      saveSync();
+      renderSyncSettings();
+      toast(sync.lastError);
+      return;
+    }
+    toast(res.sheetCount ? `Verbunden – im Sheet sind ${res.sheetCount} Ausgaben` : 'Verbunden – das Sheet ist noch leer');
+    if (!sync.pending) { sync.pending = true; sync.pendingSince = Date.now(); }
+    saveSync();
+    runSync({ manual: true });
+  });
+
+  $('#sync-now').addEventListener('click', () => runSync({ manual: true }));
+
+  $('#sync-restore').addEventListener('click', async () => {
+    if (!confirm('Daten aus dem Google Sheet laden? Die Daten in der App werden dabei ersetzt.')) return;
+    restoreFromSheet();
+  });
+
+  $('#sync-disconnect').addEventListener('click', () => {
+    if (!confirm('Verbindung zum Google Sheet trennen? Das Sheet selbst bleibt bestehen.')) return;
+    sync = { ...sync, url: '', pending: false, pendingSince: null, lastError: null, conflict: null, lastOk: null };
+    saveSync();
+    renderSyncSettings();
+  });
+
+  async function restoreFromSheet() {
+    $('#sync-status').textContent = 'Daten werden geladen …';
+    const res = await callScript({ action: 'load' });
+    const data = res.ok ? normalize(res.data) : null;
+    if (!data) {
+      toast(res.error === 'empty' ? 'Im Sheet ist noch keine Sicherung' : syncErrorText(res.error, res.message));
+      renderSyncSettings();
+      return;
+    }
+    state = data;
+    save({ fromSheet: true });
+    sync.pending = false;
+    sync.pendingSince = null;
+    sync.conflict = null;
+    sync.lastError = null;
+    sync.lastOk = Date.now();
+    saveSync();
+    render();
+    toast(`${data.expenses.length} Ausgaben aus dem Google Sheet geladen`);
+  }
+
+  // Konflikt: Sheet enthält einen anderen Datenstand (z.B. neues Handy, App-Daten gelöscht)
+  const conflictDlg = $('#sync-dialog');
+  function openConflict() {
+    if (!sync.conflict || conflictDlg.open) return;
+    const c = sync.conflict;
+    const n = state.expenses.length;
+    $('#sync-dialog-text').innerHTML =
+      `Im Google Sheet sind <strong>${c.sheetCount} Ausgaben</strong> gespeichert${c.savedAt ? ` (zuletzt am ${esc(fmtWhen(Date.parse(c.savedAt)))})` : ''}. `
+      + `Sie stammen nicht vom aktuellen Datenstand dieser App (hier: <strong>${n} ${n === 1 ? 'Ausgabe' : 'Ausgaben'}</strong>).`
+      + '<br><br>Das passiert z.B. auf einem neuen Handy oder wenn die App-Daten gelöscht wurden.';
+    conflictDlg.showModal();
+  }
+  $('#sync-dlg-restore').addEventListener('click', () => { conflictDlg.close(); restoreFromSheet(); });
+  $('#sync-dlg-overwrite').addEventListener('click', () => {
+    if (!confirm(`Wirklich die ${sync.conflict ? sync.conflict.sheetCount : ''} Ausgaben im Sheet durch die Daten dieser App ersetzen?`)) return;
+    conflictDlg.close();
+    runSync({ force: true, manual: true });
+  });
+  $('#sync-dlg-later').addEventListener('click', () => { conflictDlg.close(); renderSyncSettings(); });
+
+  window.addEventListener('online', () => { if (sync.pending) scheduleSync(500); });
+
   // ---------- Toast ----------
   let toastTimer = null;
   function toast(text, actionLabel, action) {
@@ -631,6 +899,10 @@
 
   // ---------- Start ----------
   render();
+  if (syncConfigured()) {
+    if (sync.conflict) setTimeout(openConflict, 600);
+    else if (sync.pending) scheduleSync(1000);
+  }
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

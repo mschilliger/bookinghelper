@@ -440,3 +440,26 @@ dialog {
 }
 dialog::backdrop { background: rgba(0,0,0,0.45); }
 dialog h2 { margin: 0 0 12px; font-size: 18px; }
+
+/* ---------- Google-Sheets-Abgleich ---------- */
+.sync-status { margin: 0 0 10px; font-size: 14px; }
+.sync-warn {
+  border: none;
+  background: var(--accent-soft);
+  color: var(--danger);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: 4px;
+}
+.linkbtn { border: none; background: none; color: var(--accent); font-weight: 600; padding: 0; font-size: inherit; }
+details#sync-setup { margin-bottom: 12px; }
+details#sync-setup summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--accent); padding: 4px 0; }
+.steps { padding-left: 20px; margin: 8px 0 12px; font-size: 14px; }
+.steps li { margin-bottom: 6px; }
+.key-line { margin-top: 10px; word-break: break-all; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+.dlg-text { font-size: 15px; margin: 0 0 16px; }
+.dlg-actions { display: flex; flex-direction: column; gap: 8px; }
+.dlg-actions .btn { width: 100%; }

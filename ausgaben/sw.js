@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder Änderung an den App-Dateien VERSION erhöhen, damit Handys die neue Version laden.
-const VERSION = 'ausgaben-v1';
+const VERSION = 'ausgaben-v2';
 const FILES = [
   './',
   'index.html',
@@ -11,6 +11,7 @@ const FILES = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
+  'google-sheets-sync.gs',
 ];
 
 self.addEventListener('install', (event) => {

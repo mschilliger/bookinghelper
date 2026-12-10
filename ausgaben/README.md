@@ -20,11 +20,14 @@ Optional: Notiz eintragen oder über den «Heute»-Knopf ein anderes Datum wähl
 | **Erfassen** | Startbildschirm mit Ziffernblock und Kategorie-Kacheln; jede Kachel zeigt, wie viel Budget diesen Monat noch übrig ist. |
 | **Monat** | Alle Ausgaben eines Monats, nach Tag gruppiert, mit Tages- und Monatstotal. Antippen = bearbeiten oder löschen. |
 | **Budget** | Pro Kategorie: ausgegeben, Budget, noch verfügbar (grün/orange/rot). Der Strich auf dem Balken zeigt, wie weit der Monat schon ist. Antippen = Ausgaben dieser Kategorie. |
-| **Mehr** | Kategorien (Symbol, Name, Monatsbudget, Reihenfolge), Währung, Export für Google Sheets, Sicherung. |
+| **Mehr** | Kategorien (Symbol, Name, Monatsbudget, Reihenfolge), Währung, Google-Sheets-Sicherung, Export, Sicherungsdatei. |
 
 ## Daten
 
-- Alles bleibt **lokal auf dem Handy** (Browser-Speicher). Es gibt keinen Server und kein Konto.
+- Die Daten liegen **lokal auf dem Handy** (Browser-Speicher der App). Es gibt keinen eigenen Server und kein Konto.
+- **Automatische Sicherung in Google Sheets (optional):** Jede Änderung wird in dein eigenes Google Sheet
+  gespiegelt, mit Blatt «Übersicht» pro Monat und Kategorie. Wiederherstellen ist möglich, z.B. auf einem neuen Handy.
+  Einrichtung und Sicherheitshinweise: [GOOGLE-SHEETS.md](GOOGLE-SHEETS.md).
 - **Export für Google Sheets:** «Kopieren für Sheets» kopiert die Daten (Datum, Kategorie, Betrag,
   Währung, Notiz) in die Zwischenablage. In Google Sheets in Zelle A1 einfügen. Alternativ «CSV-Datei»
   speichern oder teilen und in Google Sheets über *Datei → Importieren* öffnen.

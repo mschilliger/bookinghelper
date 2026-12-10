@@ -84,8 +84,45 @@
         <input type="text" id="currency" class="field" maxlength="3" autocapitalize="characters" aria-label="Währung (z.B. CHF, EUR)">
       </div>
 
+      <div class="card" id="sync-card">
+        <h2>Google Sheets – automatische Sicherung</h2>
+        <p class="hint">Jede Änderung wird automatisch in dein eigenes Google Sheet gespiegelt (Blätter «Ausgaben» und «Übersicht»). Ohne Internet wird der Abgleich später nachgeholt.</p>
+        <p class="sync-status" id="sync-status"></p>
+
+        <details id="sync-setup">
+          <summary>Einrichtung (einmalig, ca. 5 Minuten, am besten am Computer)</summary>
+          <ol class="steps">
+            <li>Auf <strong>sheets.new</strong> ein neues Google Sheet anlegen, z.B. «Ausgaben».</li>
+            <li>Im Sheet: <em>Erweiterungen → Apps Script</em>. Den vorhandenen Code löschen.</li>
+            <li>Hier «Script-Code teilen» (z.B. per Mail an dich) oder «kopieren» und im Apps Script einfügen. Der Code enthält deinen Schlüssel bereits. Speichern.</li>
+            <li><em>Bereitstellen → Neue Bereitstellung</em> → Typ «Web-App»: Ausführen als <strong>Ich</strong>, Zugriff <strong>Jeder</strong> → Bereitstellen.</li>
+            <li>Google fragt nach Berechtigungen. Bei «Google hat diese App nicht überprüft»: <em>Erweitert → Weiter zu …</em> (das ist dein eigenes Script).</li>
+            <li>Die <strong>Web-App-URL</strong> (endet auf <code>/exec</code>) kopieren, aufs Handy schicken und unten einfügen → «Verbinden».</li>
+          </ol>
+          <div class="btn-row">
+            <button class="btn" id="sync-share">Script-Code teilen</button>
+            <button class="btn" id="sync-copy">Script-Code kopieren</button>
+          </div>
+          <p class="hint key-line">Schlüssel: <code id="sync-key"></code> <button class="linkbtn" id="sync-newkey">neu erzeugen</button></p>
+        </details>
+
+        <label class="row-label">Web-App-URL
+          <input type="url" id="sync-url" class="field" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <div class="btn-row">
+          <button class="btn primary" id="sync-connect">Verbinden</button>
+        </div>
+        <div id="sync-connected" hidden>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn" id="sync-now">Jetzt sichern</button>
+            <button class="btn" id="sync-restore">Aus Sheet wiederherstellen</button>
+            <button class="btn danger" id="sync-disconnect">Trennen</button>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
-        <h2>Export (Google Sheets)</h2>
+        <h2>Einmaliger Export</h2>
         <p class="hint">«Kopieren» und in Google Sheets in Zelle A1 einfügen, oder die CSV-Datei in Google Sheets über <em>Datei → Importieren</em> öffnen.</p>
         <label class="row-label">Zeitraum
           <select id="export-range" class="field">
@@ -100,8 +137,8 @@
       </div>
 
       <div class="card">
-        <h2>Sicherung</h2>
-        <p class="hint">Die Daten liegen nur auf diesem Gerät. Erstelle ab und zu eine Sicherung.</p>
+        <h2>Sicherung als Datei</h2>
+        <p class="hint">Die Daten liegen auf diesem Gerät. Ohne Google-Sheets-Sicherung ab und zu eine Sicherungsdatei erstellen.</p>
         <div class="btn-row">
           <button class="btn" id="backup-save">Sicherung speichern</button>
           <button class="btn" id="backup-load">Sicherung laden</button>
@@ -153,6 +190,17 @@
         <button type="submit" class="btn primary" value="save">Speichern</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- Konflikt beim Abgleich mit Google Sheets -->
+  <dialog id="sync-dialog">
+    <h2>Google Sheet enthält andere Daten</h2>
+    <p id="sync-dialog-text" class="dlg-text"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn primary" id="sync-dlg-restore">Daten aus dem Sheet übernehmen</button>
+      <button type="button" class="btn danger" id="sync-dlg-overwrite">Sheet mit App-Daten überschreiben</button>
+      <button type="button" class="btn" id="sync-dlg-later">Später entscheiden</button>
+    </div>
   </dialog>
 
   <script src="app.js"></script>
