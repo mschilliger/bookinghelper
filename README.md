@@ -124,8 +124,3 @@ tests/                Offline-Tests (ohne Netzwerk und ohne API-Key)
 
 Weitere Plattformen lassen sich ergänzen: neues Modul in `scrapers/` mit `search(browser, params)` und
 `is_shared(listing)` anlegen und in `scrapers/__init__.py` registrieren.
-
-## Weiteres Projekt in diesem Repository: Ausgaben-Tracker
-
-Im Ordner [`ausgaben/`](ausgaben/) liegt eine separate Handy-Web-App zum Erfassen von Ausgaben
-(zwei Tipps pro Ausgabe, Monatsübersicht, Budget pro Kategorie). Details in [`ausgaben/README.md`](ausgaben/README.md).
